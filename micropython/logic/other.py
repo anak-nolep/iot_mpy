@@ -12,6 +12,44 @@ from extra_lib import fs, median
 log = logging.getLogger("other")
 
 
+class HeartbeatLED:
+    """Simple alive LED for ESP32-S3 (NeoPixel RGB or plain GPIO)."""
+
+    def __init__(self, pin=None, is_neopixel=None):
+        pin = getattr(env, "LED_PIN", 48) if pin is None else pin
+        self.is_neopixel = getattr(env, "LED_IS_NEOPIXEL", True) if is_neopixel is None else is_neopixel
+        self._on = False
+        self._np = None
+        self._pin = None
+
+        if self.is_neopixel:
+            try:
+                from neopixel import NeoPixel
+                self._np = NeoPixel(Pin(pin, Pin.OUT), 1)
+            except Exception as exc:
+                log.warning("NeoPixel init failed (%s); falling back to GPIO", exc)
+                self.is_neopixel = False
+
+        if not self.is_neopixel:
+            self._pin = Pin(pin, Pin.OUT)
+
+        self.off()
+
+    def set(self, enabled, color=(0, 16, 0)):
+        self._on = bool(enabled)
+        if self._np is not None:
+            self._np[0] = color if self._on else (0, 0, 0)
+            self._np.write()
+        elif self._pin is not None:
+            self._pin.value(1 if self._on else 0)
+
+    def off(self):
+        self.set(False)
+
+    def toggle(self, color=(0, 16, 0)):
+        self.set(not self._on, color=color)
+
+
 class Relay:
     """Simple active-low or active-high relay controller."""
 

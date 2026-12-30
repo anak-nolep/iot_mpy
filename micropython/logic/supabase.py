@@ -61,17 +61,23 @@ def push_reading(payload):
         return False
 
     gc.collect()
+    mem_before = gc.mem_free() if hasattr(gc, "mem_free") else -1
     try:
         res = client.table(env.SUPABASE_TABLE).insert(payload).execute()
         status = res.get("status_code")
         if status in (200, 201, 204):
-            log.info("Pushed reading to %s (status=%s)", env.SUPABASE_TABLE, status)
+            log.info(
+                "Pushed reading to %s (status=%s mem_before=%d)",
+                env.SUPABASE_TABLE,
+                status,
+                mem_before,
+            )
             return True
         log.error("%s (status=%s, error=%s)", env.fail_fetch, status, res.get("error"))
         fs.log_event("ERROR", "supabase", "status={} error={}".format(status, res.get("error")))
         return False
     except Exception as exc:
-        log.error("%s: %s", env.fail_fetch, exc)
+        log.error("%s: %s (mem_before=%d)", env.fail_fetch, exc, mem_before)
         fs.log_event("ERROR", "supabase", str(exc))
         return False
     finally:

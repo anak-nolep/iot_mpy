@@ -1,1 +1,2 @@
-#mpremote flash
+#flash
+mpremote rm -rv : + cp -r micropython/. :

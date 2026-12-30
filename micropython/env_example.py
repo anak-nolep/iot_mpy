@@ -33,16 +33,16 @@ FS_QUEUE_FILE = "/queue.jsonl"
 FS_MAX_LOG_BYTES = 32768
 FS_MAX_QUEUE_LINES = 100
 
-# --- PINS (auto warning WIP) ---
+# --- PINS (ESP32-S3: ADC1 is GPIO 1-10, do NOT use GPIO 32-39) ---
 # TDS (DFRobot Analog TDS Sensor, ADC1 pin recommended with WiFi)
-TDS_PIN = 34
+TDS_PIN = 4
 TDS_SAMPLES = 30
 TDS_VREF = 3.3
 
-# PH (DFRobot Analog pH Sensor, with voltage divider to protect ESP32 3.3V ADC)
+# PH (DFRobot Analog pH Sensor, with voltage divider to protect ESP32-S3 3.3V ADC)
 # Divider: sensor_out --[R1]--+--[R2]-- GND ; ADC reads at '+'
 # Set PH_VDIV_R1 = 0 if reading directly without divider (not recommended for 5V sensor).
-PH_PIN = 35
+PH_PIN = 5
 PH_SAMPLES = 30
 PH_VREF = 3.3
 PH_VDIV_R1 = 10000
@@ -53,7 +53,7 @@ PH_SLOPE = -5.70
 PH_OFFSET = 21.34
 
 # THERMISTOR (10k NTC beta 3950, divider with 10k reference resistor)
-THERMISTOR_PIN = 32
+THERMISTOR_PIN = 6
 THERMISTOR_SAMPLES = 15
 THERMISTOR_VREF = 3.3
 THERMISTOR_R_REF = 10000
@@ -63,8 +63,13 @@ THERMISTOR_BETA = 3950
 DEFAULT_TEMP_C = 25.0
 
 # RELAY / OTHER
-RELAY_PIN = 26
+RELAY_PIN = 15
 RELAY_ACTIVE_LOW = True
+
+# LED HEARTBEAT (ESP32-S3 DevKitC-1 built-in NeoPixel: GPIO 48; some boards use 38)
+LED_PIN = 48
+LED_IS_NEOPIXEL = True
+LED_BLINK_S = 1.0
 
 # --- AQUACULTURE THRESHOLDS ---
 PH_MIN = 6.5

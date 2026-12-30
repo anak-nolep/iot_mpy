@@ -1,5 +1,6 @@
 """Low-level HTTP/HTTPS client for MicroPython using only built-in modules."""
 
+import gc
 import socket
 import ssl
 try:
@@ -35,15 +36,18 @@ class HTTPClient:
         Returns:
             dict: {"status_code": int, "headers": dict, "body": bytes}
         """
+        raw_sock = None
         sock = None
         try:
             # DNS lookup
             addr_info = socket.getaddrinfo(self.host, self.port, 0, socket.SOCK_STREAM)
             addr = addr_info[0][-1]
 
-            # Create socket
-            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            sock.connect(addr)
+            # Create socket with timeout so stalled TLS reads never hang push_loop forever
+            raw_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            if hasattr(raw_sock, "settimeout"):
+                raw_sock.settimeout(15)
+            raw_sock.connect(addr)
 
             # Wrap with SSL if needed
             if self.use_ssl:
@@ -51,10 +55,14 @@ class HTTPClient:
                     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
                     ctx.check_hostname = False
                     ctx.verify_mode = ssl.CERT_NONE
-                    sock = ctx.wrap_socket(sock, server_hostname=self.host)
+                    sock = ctx.wrap_socket(raw_sock, server_hostname=self.host)
                 except AttributeError:
                     # Fallback for older MicroPython versions
-                    sock = ssl.wrap_socket(sock)
+                    sock = ssl.wrap_socket(raw_sock)
+                raw_sock = None
+            else:
+                sock = raw_sock
+                raw_sock = None
 
             # Build request
             request_lines = [
@@ -93,7 +101,16 @@ class HTTPClient:
 
         finally:
             if sock:
-                sock.close()
+                try:
+                    sock.close()
+                except Exception:
+                    pass
+            if raw_sock:
+                try:
+                    raw_sock.close()
+                except Exception:
+                    pass
+            gc.collect()
 
     def _parse_response(self, sock):
         """Parse HTTP response.
@@ -137,15 +154,15 @@ class HTTPClient:
         Returns:
             bytes: Line content (without \r\n)
         """
-        line = b""
+        line = bytearray()
         while True:
             char = sock.read(1) if hasattr(sock, 'read') else sock.recv(1)
             if not char:
                 break
-            line += char
+            line.extend(char)
             if line.endswith(b"\r\n"):
-                return line[:-2]
-        return line
+                return bytes(line[:-2])
+        return bytes(line)
 
     def _read_body(self, sock, headers):
         """Read response body based on Content-Length, chunked encoding, or until EOF.

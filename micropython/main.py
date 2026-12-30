@@ -5,9 +5,9 @@ import logging
 
 import aiorepl
 import env
-from extra_lib import fs
+from extra_lib import fs as fs_log
 import wifi
-from logic.other import Relay, ThermistorSensor, check_and_update
+from logic.other import HeartbeatLED, Relay, ThermistorSensor, check_and_update
 from logic.ph import PHSensor
 from logic.supabase import push_reading
 from logic.tds import TDSSensor
@@ -37,6 +37,7 @@ async def sensor_loop(ph_sensor, tds_sensor, temp_sensor, relay):
             state["ph"] = ph
             state["relay"] = relay_on
 
+            gc.collect()
             log.info(
                 "Sensors -> pH=%s TDS=%sppm T=%sC relay=%s free_mem=%d",
                 ph,
@@ -65,14 +66,15 @@ async def push_loop():
                 }
                 if await wifi.ensure_connected():
                     if push_reading(payload):
-                        fs.flush_readings(push_reading)
+                        # Replay at most 2 queued rows per cycle to avoid TLS memory spikes
+                        fs_log.flush_readings(push_reading, max_items=2)
                     else:
-                        fs.queue_reading(payload)
+                        fs_log.queue_reading(payload)
                 else:
-                    fs.queue_reading(payload)
+                    fs_log.queue_reading(payload)
         except Exception as exc:
             log.error("Push loop error: %s", exc)
-            fs.log_event("ERROR", "push", str(exc))
+            fs_log.log_event("ERROR", "push", str(exc))
 
         await asyncio.sleep(env.PUSH_INTERVAL_S)
 
@@ -93,8 +95,17 @@ async def ota_loop():
                 await check_and_update()
         except Exception as exc:
             log.error("OTA loop error: %s", exc)
-            fs.log_event("ERROR", "ota", str(exc))
+            fs_log.log_event("ERROR", "ota", str(exc))
 
+        await asyncio.sleep(interval_s)
+
+
+async def heartbeat_loop(led):
+    interval_s = getattr(env, "LED_BLINK_S", 1.0)
+    while True:
+        # Dim green when WiFi connected, dim amber when offline
+        color = (0, 16, 0) if wifi.is_connected() else (16, 8, 0)
+        led.toggle(color=color)
         await asyncio.sleep(interval_s)
 
 
@@ -111,8 +122,9 @@ async def wifi_watchdog():
 
 async def main():
     log.info(env.welcome)
-    fs.log_clock("boot", env.welcome)
+    fs_log.log_clock("boot", env.welcome)
 
+    led = HeartbeatLED()
     ph_sensor = PHSensor()
     tds_sensor = TDSSensor()
     temp_sensor = ThermistorSensor()
@@ -123,6 +135,7 @@ async def main():
     repl_task = asyncio.create_task(aiorepl.task(globals()))
     tasks = [
         repl_task,
+        asyncio.create_task(heartbeat_loop(led)),
         asyncio.create_task(sensor_loop(ph_sensor, tds_sensor, temp_sensor, relay)),
         asyncio.create_task(push_loop()),
         asyncio.create_task(ota_loop()),
