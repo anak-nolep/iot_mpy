@@ -222,3 +222,6 @@ __marimo__/
 
 #micropython
 micropython/env.py
+
+#extra
+docs/AGENTS
